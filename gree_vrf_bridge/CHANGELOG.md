@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+
+- Tries a write up to 16 times instead of 8, so that far fewer commands are dropped.
+
 ## 1.3.0
 
 - New setting `season` (heating or cooling) replaces `cooling_modes`. It decides which modes

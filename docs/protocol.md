@@ -111,6 +111,12 @@ After a change between fan only and heat, the setpoint register also changed (24
   a unit on and changing its mode in one write works: unit 8, off in heat to on in cool.
 - Read the block just before writing, change only what is needed, read back afterwards.
 
+## Lost writes
+
+In the app's log of 2026-12-31, 44 changes needed 110 writes and one was dropped after 8:
+about 37% of writes take effect. With 8 tries about 1 change in 40 fails, with 16 about 1
+in 1600, if losses are independent.
+
 ## Misplaced replies
 
 With two Modbus clients on the converter, a reply can carry another request's registers,

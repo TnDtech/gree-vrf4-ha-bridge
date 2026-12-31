@@ -45,7 +45,7 @@ COILS = 40
 ERRORS = {9: "E7"}
 OFFLINE_AFTER = 300
 READ_TRIES = 9
-WRITE_TRIES = 8
+WRITE_TRIES = 16  # about 37% of writes get through
 
 
 class LinkError(Exception):
