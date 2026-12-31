@@ -7,6 +7,7 @@ Holding registers for indoor unit n = 1..16
   4, 5         kept as read
   81 + 2(n-1)  room temperature, degrees C x 10
   119 + 6(n-1) probably valve opening, 40 = closed or minimum (read only)
+Coils, read only: 40 for each unit from 150 + 40(n-1); offset 9 = E7 mode conflict
 
 The module loses many requests and accepts only writes of all five registers, so every
 read is retried, and every write starts from fresh values and is read back.
@@ -30,11 +31,18 @@ BASE = "gree_vrf"
 STATUS = f"{BASE}/status"
 ON = 0x08
 MODE_BITS = 0x07
-HEAT_MODES = {"heat": 4, "fan_only": 3}
-COOL_MODES = {"cool": 1, "dry": 2, "auto": 5}
+MODES = {"cool": 1, "dry": 2, "fan_only": 3, "heat": 4}
+MODE_NAMES = {value: name for name, value in MODES.items()}
+# The first mode of a season is used when a unit is turned on in a mode of the other one.
+SEASONS = {"heating": ("heat", "fan_only"), "cooling": ("cool", "dry", "fan_only")}
+ACTIONS = {"heat": "heating", "cool": "cooling", "dry": "drying"}
 FANS = {"low": 1, "medium": 2, "high": 3}
 FAN_NAMES = {value: name for name, value in FANS.items()}
 VALVE_CLOSED = 40
+COILS = 40
+# Coil offset within a unit's 40 -> code on the wall controller. Add only codes seen on a
+# real unit: other coils are on in normal operation too.
+ERRORS = {9: "E7"}
 OFFLINE_AFTER = 300
 READ_TRIES = 9
 WRITE_TRIES = 8
@@ -99,16 +107,23 @@ class Modbus:
         return self.buf[:count]
 
     def read(self, start, count):
+        return list(struct.unpack(f">{count}H", self._read(3, start, count, 2 * count)))
+
+    def read_coils(self, start, count):
+        data = self._read(1, start, count, (count + 7) // 8)
+        return [data[i // 8] >> i % 8 & 1 for i in range(count)]
+
+    def _read(self, function, start, count, size):
         for number in range(READ_TRIES):
             try:
-                body = self._request(struct.pack(">BHH", 3, start, count), 0.4)
-                if body[0] == 3 and len(body) == 2 + 2 * count:
-                    return list(struct.unpack(f">{count}H", body[2:]))
+                body = self._request(struct.pack(">BHH", function, start, count), 0.4)
+                if body[0] == function and len(body) == 2 + size:
+                    return body[2:]
                 error = LinkError("unexpected reply")
             except LinkError as exc:
                 error = exc
             time.sleep(0.1 if number < 4 else 0.5)
-        raise LinkError(f"registers {start}-{start + count - 1}: {error}")
+        raise LinkError(f"{'coils' if function == 1 else 'registers'} {start}-{start + count - 1}: {error}")
 
     def write_block(self, start, values):
         """One write attempt. The result is judged by reading back."""
@@ -131,13 +146,11 @@ def valid_block(block):
 class Bridge:
     def __init__(self, options, broker):
         self.options, self.broker = options, broker
-        self.modes = dict(HEAT_MODES)
-        if options["cooling_modes"]:
-            self.modes.update(COOL_MODES)
-        self.mode_names = {value: name for name, value in self.modes.items()}
+        self.modes = {name: MODES[name] for name in SEASONS[options["season"]]}
         self.modbus = Modbus(options["host"], options["port"], options["slave"])
         self.blocks, self.rooms, self.published = {}, {}, {}
-        self.valves = {}
+        self.valves, self.signals = {}, {}
+        self.e7_seen, self.e7_handled = {}, set()
         self.pending, self.lock = {}, threading.Lock()
         self.wake, self.stop = threading.Event(), threading.Event()
         self.last_ok, self.online = 0.0, False
@@ -194,6 +207,34 @@ class Bridge:
             }
             self.mqtt.publish(f"homeassistant/climate/{BASE}/unit_{unit:02}/config",
                               json.dumps(config), 1, True)
+            conflict = {
+                "name": "Mode conflict",
+                "unique_id": f"{uid}_mode_conflict",
+                "device": config["device"],
+                "device_class": "problem",
+                "entity_category": "diagnostic",
+                "availability_topic": STATUS,
+                "state_topic": f"{topic}/state",
+                "value_template": "{{ value_json.conflict }}",
+            }
+            self.mqtt.publish(
+                f"homeassistant/binary_sensor/{BASE}/unit_{unit:02}_conflict/config",
+                json.dumps(conflict), 1, True)
+            error = {
+                "name": "Error code",
+                "unique_id": f"{uid}_error",
+                "device": config["device"],
+                "icon": "mdi:alert-circle-outline",
+                "entity_category": "diagnostic",
+                "availability_topic": STATUS,
+                "state_topic": f"{topic}/state",
+                "value_template": "{{ value_json.error }}",
+                "json_attributes_topic": f"{topic}/state",
+                "json_attributes_template":
+                    "{{ {'signals': value_json.signals} | tojson }}",
+            }
+            self.mqtt.publish(f"homeassistant/sensor/{BASE}/unit_{unit:02}_error/config",
+                              json.dumps(error), 1, True)
         self.mqtt.publish(STATUS, "online" if self.online else "offline", 1, True)
 
     def on_message(self, _client, _userdata, message):
@@ -254,23 +295,36 @@ class Bridge:
         """What the unit is doing, or None where that has not been observed yet."""
         if not block[1] & ON:
             return "off"
-        mode = block[1] & MODE_BITS
-        if mode == HEAT_MODES["fan_only"]:
+        mode = MODE_NAMES.get(block[1] & MODE_BITS)
+        if mode == "fan_only":
             return "fan"
-        if mode == HEAT_MODES["heat"] and valve is not None:
-            # Not the fan speed: the fan runs on after heating stops.
-            return "heating" if valve > VALVE_CLOSED else "idle"
+        if mode in ACTIONS and valve is not None:
+            # Not the fan speed: the fan runs on after heating or cooling stops.
+            return ACTIONS[mode] if valve > VALVE_CLOSED else "idle"
         return None
+
+    def conflict(self, block):
+        """True if the unit runs in a mode of the other season."""
+        mode = MODE_NAMES.get(block[1] & MODE_BITS)
+        return bool(block[1] & ON) and mode is not None and mode not in self.modes
 
     def publish(self, unit):
         block, room = self.blocks.get(unit), self.rooms.get(unit)
         if block is None or room is None:
             return
-        mode = self.mode_names.get(block[1] & MODE_BITS) if block[1] & ON else "off"
+        mode = MODE_NAMES.get(block[1] & MODE_BITS) if block[1] & ON else "off"
+        conflict = self.conflict(block)
+        signals = self.signals.get(unit)
+        errors = [ERRORS[s] for s in signals or [] if s in ERRORS]
+        error = "None" if signals is None else ", ".join(errors) or "OK"
+        # Home Assistant accepts only the modes it was offered.
+        shown = mode if mode and not conflict else "None"
         fan = FAN_NAMES.get(block[2])
-        state = json.dumps({"mode": mode or "None", "fan": fan or "None",
+        state = json.dumps({"mode": shown, "fan": fan or "None",
                             "setpoint": block[0] / 10, "room": room / 10,
                             "action": self.action(block, self.valves.get(unit)) or "None",
+                            "conflict": "ON" if conflict or "E7" in errors else "OFF",
+                            "error": error, "signals": signals,
                             "raw": block})
         if self.published.get(unit) != state:
             if mode is None or fan is None:
@@ -279,13 +333,14 @@ class Bridge:
             self.published[unit] = state
             self.mqtt.publish(f"{BASE}/unit_{unit:02}/state", state, 1, True)
 
-    @staticmethod
-    def apply(block, change):
+    def apply(self, block, change):
         new = list(block)
         if "setpoint" in change:
             new[0] = change["setpoint"]
         if "mode" in change:
             new[1] = new[1] & ~MODE_BITS | change["mode"]
+        elif change.get("on") and new[1] & MODE_BITS not in self.modes.values():
+            new[1] = new[1] & ~MODE_BITS | next(iter(self.modes.values()))
         if "on" in change:
             new[1] = new[1] | ON if change["on"] else new[1] & ~ON
         if "fan" in change:
@@ -306,10 +361,21 @@ class Bridge:
                 log.error("Unit %d: command %s dropped, %s", unit, change, exc)
             self.publish(unit)
 
+    def read_block(self, unit):
+        """Read until two readings agree: with a second Modbus client on the converter, a
+        reply can hold the registers of another request."""
+        last = None
+        for _ in range(5):
+            block = self.read(block_start(unit), 5)
+            if block == last:
+                return block
+            last = block
+        raise LinkError("the readings keep changing")
+
     def execute(self, unit, change):
         start = block_start(unit)
         for number in range(WRITE_TRIES):
-            block = self.read(start, 5)
+            block = self.read_block(unit)
             if not valid_block(block):
                 raise LinkError(f"implausible registers {block}")
             self.blocks[unit] = block
@@ -322,10 +388,55 @@ class Bridge:
                 return
             self.modbus.write_block(start, wanted)
             time.sleep(1.0)
-        block = self.blocks[unit] = self.read(start, 5)
+        block = self.blocks[unit] = self.read_block(unit)
         if self.apply(block, change) != block:
             raise LinkError("the module did not take the value")
         log.info("Unit %d: %s done, registers %s", unit, change, block)
+
+    def read_signals(self):
+        for first in (1, 5, 9, 13):
+            self.run_commands()
+            if self.stop.is_set():
+                return
+            try:
+                values = self.modbus.read_coils(150 + COILS * (first - 1), 4 * COILS)
+            except LinkError as exc:
+                log.debug("poll: %s", exc)
+                for unit in range(first, first + 4):
+                    self.signals.pop(unit, None)
+                continue
+            for i in range(4):
+                unit = first + i
+                part = values[COILS * i:COILS * (i + 1)]
+                self.signals[unit] = [n for n, value in enumerate(part) if value]
+                if any(ERRORS.get(n) == "E7" for n in self.signals[unit]):
+                    self.e7_seen[unit] = self.e7_seen.get(unit, 0) + 1
+                else:
+                    self.e7_seen.pop(unit, None)
+                    self.e7_handled.discard(unit)
+
+    def correct_conflicts(self):
+        """The only write without a command: a unit stopped by E7 in a mode of the other
+        season gets the season's mode and stays off. Once per E7, never repeated."""
+        for unit, count in list(self.e7_seen.items()):
+            if count < 2 or unit in self.e7_handled or self.stop.is_set():
+                continue
+            try:
+                if not self.conflict(self.read_block(unit)):
+                    continue
+                self.e7_handled.add(unit)
+                log.warning("Unit %d: E7 mode conflict, setting the season's mode and off",
+                            unit)
+            except LinkError as exc:
+                log.error("Unit %d: E7 not corrected yet, %s", unit, exc)
+                continue
+            # Two steps: the module ignores a new mode for a unit that is off or that the
+            # same write turns off. Turn it off even if the mode was not taken.
+            for change in ({"mode": next(iter(self.modes.values()))}, {"on": False}):
+                try:
+                    self.execute(unit, change)
+                except LinkError as exc:
+                    log.error("Unit %d: E7 correction %s failed, %s", unit, change, exc)
 
     def poll(self):
         for first in (1, 5, 9, 13):
@@ -360,6 +471,8 @@ class Bridge:
                 log.debug("poll: %s", exc)
                 for i in range(8):
                     self.valves.pop(first + i, None)  # unknown beats outdated
+        self.read_signals()
+        self.correct_conflicts()
         for unit in UNITS:
             self.publish(unit)
         if time.monotonic() - self.last_ok > OFFLINE_AFTER:

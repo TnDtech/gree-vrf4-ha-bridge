@@ -12,10 +12,12 @@ from guesses; keep it that way and update it when something gets confirmed.
 - Write only with function 16 and all five registers of a unit. Single writes are ignored.
 - Build every write from a fresh read, so wall-controller changes are not overwritten.
 - About 40% of requests are lost. Retry quickly, and never treat one timeout as an error.
-- Write only when the user changes something. Never write on a timer, never replay retained
+- Write only when the user changes something. One exception, chosen by the user: E7 is
+  corrected once per event (season's mode, unit off). Never write on a timer, never replay retained
   or old commands: whether the module wears out its memory is unknown.
 - Fan auto reads as low (1), and any write cancels it. It cannot be detected or restored.
 - Never write to registers whose meaning is unknown. This is a live heating system.
+- Stop the app before running a tool: two clients can get each other's replies.
 - One Modbus connection, used only from the main thread. MQTT callbacks only queue changes.
 
 ## Commands
@@ -31,9 +33,7 @@ Assistant offers no update. There is no `image:` key, so each device builds the 
 
 ## Open points
 
-- [ ] Confirm cool, dry and auto with a wall controller plus `status`
-      (cool only while no other unit is heating)
-- [ ] `hvac_action` for cool, dry and auto (heat uses register 119 + 6(n-1), since 1.1.0)
+- [ ] Other error codes: only E7's coil is known. Note the `signals` of a unit that shows one
 - [ ] Defrost: wall controllers show "MELT"; no register found yet. Log one with
       `tools/gree_change_log.py` (read-only), then compare
 - [ ] Optional: prebuilt images on GHCR, icon

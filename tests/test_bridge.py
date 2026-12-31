@@ -25,7 +25,7 @@ class FakeModule(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
     def __init__(self, loss):
-        self.regs = [0] * 301
+        self.regs, self.coils = [0] * 301, [0] * 1000
         for n in range(16):
             self.regs[1 + 5 * n:6 + 5 * n] = [230, 12, 2, 260, 200]
             self.regs[81 + 2 * n] = 235
@@ -43,11 +43,19 @@ class Handler(socketserver.BaseRequestHandler):
             if pdu[0] == 3:
                 reply = bytes([3, 2 * count]) + struct.pack(
                     f">{count}H", *srv.regs[start:start + count])
+            elif pdu[0] == 1:
+                bits = srv.coils[start:start + count]
+                data_bytes = bytes(sum(b << i for i, b in enumerate(bits[j:j + 8]))
+                                   for j in range(0, count, 8))
+                reply = bytes([1, len(data_bytes)]) + data_bytes
             elif pdu[0] == 16 and count == 5 and start % 5 == 1:
                 # Half of the lost writes still take effect; only the reply is missing.
                 if lost and srv.random.random() < 0.5:
                     continue
-                srv.regs[start:start + 5] = struct.unpack(">5H", pdu[6:])
+                values = list(struct.unpack(">5H", pdu[6:]))
+                if not values[1] & 8:  # like the real module: no new mode while off
+                    values[1] = srv.regs[start + 1] & 7
+                srv.regs[start:start + 5] = values
                 srv.writes += 1
                 reply = pdu[:5]
             else:
@@ -66,7 +74,7 @@ def setup(monkeypatch):
         servers.append(server)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         opts = {"host": "127.0.0.1", "port": server.server_address[1], "slave": 18,
-                "poll_interval": 10, "cooling_modes": False, **options}
+                "poll_interval": 10, "season": "heating", **options}
         bridge = module.Bridge(opts, {"host": "unused", "port": 1883})
         sent = {}
         monkeypatch.setattr(bridge.mqtt, "publish",
@@ -100,12 +108,81 @@ def test_action_follows_mode_and_valve(setup):
     server.regs[118 + 6] = 1                    # unit 2: only the fan runs on
     server.regs[2 + 5 * 2] = 4                  # unit 3 off
     server.regs[2 + 5 * 3] = 11                 # unit 4 fan only
-    server.regs[2 + 5 * 4] = 9                  # unit 5 cool, not confirmed
+    server.regs[2 + 5 * 4] = 9                  # unit 5 cool, valve closed
     server.regs[209] = 41                       # unit 16 heating
     bridge.poll()
     actions = [json.loads(sent[f"gree_vrf/unit_{unit:02}/state"])["action"]
                for unit in (1, 2, 3, 4, 5, 16)]
-    assert actions == ["heating", "idle", "off", "fan", "None", "heating"]
+    assert actions == ["heating", "idle", "off", "fan", "idle", "heating"]
+
+
+def test_cooling_season(setup):
+    server, bridge, sent = setup(season="cooling")
+    server.regs[2], server.regs[119] = 9, 350             # unit 1 cool
+    server.regs[7], server.regs[125] = 10, 300            # unit 2 dry
+    server.regs[12], server.regs[131] = 9, 5              # unit 3 cool, idle
+    bridge.announce()
+    bridge.poll()
+    states = [json.loads(sent[f"gree_vrf/unit_{unit:02}/state"]) for unit in (1, 2, 3, 4)]
+    assert [(s["mode"], s["action"], s["conflict"]) for s in states] == [
+        ("cool", "cooling", "OFF"), ("dry", "drying", "OFF"), ("cool", "idle", "OFF"),
+        ("None", "idle", "ON")]                           # unit 4 still runs in heat
+    config = json.loads(sent["homeassistant/climate/gree_vrf/unit_01/config"])
+    assert config["modes"] == ["off", "cool", "dry", "fan_only"]
+
+
+@pytest.mark.parametrize("season,stored,expected", [
+    ("cooling", 4, 9), ("cooling", 2, 10), ("cooling", 3, 11), ("heating", 1, 12)])
+def test_power_on_uses_a_mode_of_the_season(setup, season, stored, expected):
+    server, bridge, _ = setup(season=season)
+    server.regs[2] = stored
+    command(bridge, "unit_01/set/power", "ON")
+    bridge.run_commands()
+    assert server.regs[1:6] == [230, expected, 2, 260, 200]
+
+
+def test_e7_is_shown_and_corrected_once(setup):
+    server, bridge, sent = setup(season="cooling")
+    for n in range(16):
+        server.regs[2 + 5 * n] = 1
+    server.regs[37], server.coils[439], server.coils[154] = 12, 1, 1
+    bridge.poll()
+    state = json.loads(sent["gree_vrf/unit_08/state"])
+    assert (state["error"], state["conflict"]) == ("E7", "ON")
+    assert json.loads(sent["gree_vrf/unit_01/state"])["error"] == "OK"
+    assert server.writes == 0                             # one sighting is not enough
+    bridge.poll()
+    assert server.regs[36:41] == [230, 1, 2, 260, 200]    # cool, off, the rest untouched
+    server.regs[37], writes = 12, server.writes           # E7 stays on: no second try
+    bridge.poll()
+    assert server.writes == writes
+    server.coils[439] = 0
+    bridge.poll()
+    server.coils[439] = 1
+    bridge.poll()
+    bridge.poll()
+    assert server.regs[37] == 1                           # a new E7 is corrected again
+
+
+def test_e7_in_the_right_mode_is_left_alone(setup):
+    server, bridge, _ = setup(season="heating")
+    server.coils[439] = 1
+    bridge.poll()
+    bridge.poll()
+    assert server.writes == 0
+
+
+def test_a_single_misplaced_reading_is_not_used(setup, monkeypatch):
+    server, bridge, _ = setup(loss=0)
+    real, calls = bridge.modbus.read, []
+
+    def read(start, count):
+        calls.append(start)
+        return [300, 9, 1, 0, 0] if len(calls) == 1 else real(start, count)
+    monkeypatch.setattr(bridge.modbus, "read", read)
+    command(bridge, "unit_01/set/temperature", "20")
+    bridge.run_commands()
+    assert server.regs[1:6] == [200, 12, 2, 260, 200]
 
 
 def test_commands_change_only_what_was_asked(setup):
@@ -183,5 +260,5 @@ def test_change_log_records_changes_and_never_writes(setup):
 def test_config_matches_the_options_the_bridge_reads():
     config = yaml.safe_load((ROOT / "gree_vrf_bridge/config.yaml").read_text())
     assert set(config["schema"]) == {"host", "port", "slave", "poll_interval",
-                                     "cooling_modes", "mqtt_username", "mqtt_password"}
+                                     "season", "mqtt_username", "mqtt_password"}
     assert "mqtt:need" in config["services"]

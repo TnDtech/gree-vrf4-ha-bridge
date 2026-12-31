@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.0
+
+- New setting `season` (heating or cooling) replaces `cooling_modes`. It decides which modes
+  are offered. Cool and dry are confirmed now; auto is no longer offered.
+- Turning on a unit that is stored in a mode of the other season also corrects its mode.
+- New "Mode conflict" sensor for each unit.
+- When a unit stops with E7 in a mode of the other season, the app sets the season's mode
+  and leaves the unit off, once per E7.
+- New "Error code" sensor for each unit. Only E7 is recognised so far.
+- Shows cooling, drying and idle in cool and dry.
+- Needs two equal readings before it writes, because another Modbus client on the converter
+  can cause misplaced replies.
+
 ## 1.2.0
 
 - Optional MQTT username and password, for brokers that refuse the automatic login.

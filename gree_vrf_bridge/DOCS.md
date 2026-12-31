@@ -11,7 +11,7 @@ unless you enter one below.
 | `port` | Its Modbus TCP port |
 | `slave` | Modbus address set on the ME30's DIP1 switch |
 | `poll_interval` | Seconds between readings |
-| `cooling_modes` | Adds cool, dry and auto. Their values are **not confirmed** yet |
+| `season` | `heating` offers heat and fan only; `cooling` offers cool, dry and fan only |
 | `mqtt_username` | Optional. Used instead of the automatic login |
 | `mqtt_password` | Optional. Used only together with `mqtt_username` |
 
@@ -20,6 +20,14 @@ Assign each one to an area there to match it to a room.
 
 ## Good to know
 
+- Changing `season` switches no unit. Turn the units off first, then change it and restart
+  the app. A unit turned on from Home Assistant then gets a mode of the new season.
+- "Mode conflict" is on while a unit runs in a mode of the other season or shows E7.
+- If a unit shows E7 because someone chose a mode of the other season on its wall
+  controller, the app sets it to heat or cool, to match `season`, and leaves it off. It does
+  this once for each E7. Nothing else is written without a command.
+- "Error code" shows E7 or OK. OK does not rule out other errors: the module's signals for
+  them are not known yet. The attribute `signals` lists what the module reports.
 - Changes take a few seconds and show up once the module confirms them.
 - Commands are dropped, not queued, while the link is down.
 - Units become unavailable after 5 minutes without any reply.

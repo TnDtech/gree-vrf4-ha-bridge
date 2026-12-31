@@ -53,11 +53,43 @@ not mean heating. Someone at the unit confirmed the wall controller's medium and
 heard the fan start, get louder and slow down. The bridge derives `hvac_action` in heat
 from `119` above 40.
 
-210-300 read 0. Function 1 (coils) answers, but no useful coil was found.
+Unit 16 in cool and dry, 2026-12-31, set on its wall controller, all other units off:
+
+| State | `119` | `118` |
+|---|---|---|
+| Cool, setpoint 24 then 28, room 26 falling to 23.5, still cooling | 350 down to 249 | 3 |
+| Cool, setpoint 28, room 23, about 7 minutes after raising the setpoint | 5 | 3 |
+| Dry, setpoint 24, room 23 to 23.5 | 5 | 1 |
+| Dry, setpoint 20, room 23.5 | 300 after 12 s | 1 |
+
+In cool the fan keeps running when cooling stops, so only `119` shows it. The switch to dry
+also changed the setpoint from 28 to 24 and the fan setting from 3 to 1. Units that were off
+read 0 in `119`. A mode written over Modbus keeps the setpoint and
+fan setting that are sent with it. 12 units that were off still held
+mode 4 (heat) while unit 16 cooled, so a stored mode does not seem to block other units.
+
+210-399 read 0. 400-513 and 800-803 hold values that look like the outdoor unit's: unknown.
+
+## Coils (function 1)
+
+Each unit has 40 coils from `150 + 40(n-1)`; where the block really begins is a guess.
+
+| Offset | Coil | Meaning | Confidence |
+|---|---|---|---|
+| 9 | `159 + 40(n-1)` | E7, mode conflict | Confirmed on units 16 and 8, 2026-12-31 |
+| 3, 4, 8, 18, 27, 29, 36, 38 | | On at times without a known fault | Unknown |
+
+E7 appeared after a unit was set to Heat while another cooled. The unit then still reads on
+and Heat, but `118` and `119` go to 0. Turning it off cleared the coil.
+Setting the mode of the running unit first (it is accepted while E7 shows) and then turning
+the unit off also worked, and kept the new mode. Other error codes have not been seen.
+
 Functions 2 and 4 get no answer.
 
-Modes: 3 fan only and 4 heat were seen on the unit. 1 cool, 2 dry and 5 auto come from
-newer Gree lists and are **not confirmed**. Fan 2 is medium: confirmed
+Modes: 3 fan only and 4 heat were seen on the unit. 1 cool was read from unit 16 with its
+wall controller on Cool; it was cooling, with `119` at 350 and all other units off
+(2026-12-31). 2 dry was read the same way, after a switch from Cool to Dry. Writing 1 and 2
+also worked, checked on the wall controller. 5 auto comes from newer Gree lists and is **not confirmed**. Fan 2 is medium: confirmed
 with unit 16 and its wall controller on 2026-12-31.
 
 Fan auto cannot be told from low: unit 16 read 1 with its wall controller on Auto and on
@@ -74,7 +106,16 @@ After a change between fan only and heat, the setpoint register also changed (24
 - Single-register writes (function 6, or 16 with one register) are silently ignored:
   6 tries each, all failed.
 - Confirmed on units 16 and 8 (unit 8: fan 2 to 3, wall controller followed, 2026-12-31).
+- A new mode is ignored if the unit is off or the same write turns it off: unit 8 took "off"
+  but stayed on mode 4 through 8 writes of mode 1 (2026-12-31, E7 showing at first). Turning
+  a unit on and changing its mode in one write works: unit 8, off in heat to on in cool.
 - Read the block just before writing, change only what is needed, read back afterwards.
+
+## Misplaced replies
+
+With two Modbus clients on the converter, a reply can carry another request's registers,
+sometimes even with the right length. Seen several times on 2026-12-31 while a tool and the
+app were both reading. Use one client at a time, and never write from a single reading.
 
 ## Lost requests
 
