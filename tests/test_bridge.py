@@ -25,7 +25,7 @@ class FakeModule(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
     def __init__(self, loss):
-        self.regs, self.coils = [0] * 301, [0] * 1000
+        self.regs, self.coils = [0] * 1000, [0] * 1000
         for n in range(16):
             self.regs[1 + 5 * n:6 + 5 * n] = [230, 12, 2, 260, 200]
             self.regs[81 + 2 * n] = 235
@@ -254,6 +254,19 @@ def test_change_log_records_changes_and_never_writes(setup):
     rows = [row[1:] for row in csv.reader(io.StringIO(out.getvalue()))]
     assert rows[-2:] == [["register", "23", "2", "3", "unit 5 fan setting"],
                          ["register", "209", "40", "142", "unit 16 valve 119"]]
+    assert server.writes == 0
+
+
+def test_change_log_covers_the_signals_of_every_unit(setup):
+    server, bridge, _ = setup(loss=0)
+    out, known = io.StringIO(), {}
+    log = change_log.Log(out)
+    client = change_log.Client(*bridge.modbus.address, "tcp", 0.4, 0)
+    assert change_log.one_pass(client, 18, known, log) == (0, 0)
+    server.coils[159] = server.coils[759] = server.regs[513] = 1
+    assert change_log.one_pass(client, 18, known, log) == (3, 0)
+    client.close()
+    assert "unit 1 signal 9" in out.getvalue() and "unit 16 signal 9" in out.getvalue()
     assert server.writes == 0
 
 

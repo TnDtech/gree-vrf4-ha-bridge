@@ -5,6 +5,8 @@ Keep this file in the same folder as gree_modbus_explorer.py. Python 3.8+.
 
   python gree_change_log.py --host <converter address>
 
+Stop the Home Assistant app first: two Modbus clients can get each other's replies.
+
 Reads all known registers and coils about every 30 s and writes each change to a CSV
 file. When you see MELT, type a note such as "melt unit 5" and press Enter; do the same
 when it ends. Stop with Ctrl+C. It never sends a write command.
@@ -21,7 +23,8 @@ from gree_modbus_explorer import Client, ConnectError, ModbusError, NoReply
 HOLDING, COIL = 3, 1
 BLOCKS = [(HOLDING, 0, 41), (HOLDING, 41, 40), (HOLDING, 81, 32), (HOLDING, 113, 49),
           (HOLDING, 162, 48), (HOLDING, 210, 91),
-          (COIL, 0, 100), (COIL, 100, 100), (COIL, 200, 100), (COIL, 300, 100)]
+          (HOLDING, 400, 60), (HOLDING, 460, 54), (HOLDING, 800, 4), (COIL, 0, 150),
+          *((COIL, 150 + 160 * i, 160) for i in range(4)), (COIL, 790, 30)]
 BLOCK_NAMES = ["setpoint", "state", "fan setting", "word 4", "word 5"]
 EXTRA_NAMES = ["word 114", "temperature 115", "temperature 116", "temperature 117",
                "actual fan 118", "valve 119"]
@@ -30,7 +33,9 @@ EXTRA_NAMES = ["word 114", "temperature 115", "temperature 116", "temperature 11
 def name(fc, address):
     """Say which unit and value an address belongs to, as far as known."""
     if fc == COIL:
-        return ""
+        # Same numbering as `signals` in the app; 9 is E7.
+        return (f"unit {(address - 150) // 40 + 1} signal {(address - 150) % 40}"
+                if 150 <= address <= 789 else "")
     if 1 <= address <= 80:
         return f"unit {(address - 1) // 5 + 1} {BLOCK_NAMES[(address - 1) % 5]}"
     if 81 <= address <= 112:
