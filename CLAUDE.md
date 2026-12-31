@@ -31,10 +31,10 @@ Assistant offers no update. There is no `image:` key, so each device builds the 
 ## Open points
 
 - [ ] App start on Home Assistant OS: result not reported yet
-- [ ] A write to a unit other than 16: not reported yet
-- [ ] Confirm cool, dry, auto and medium fan with a wall controller plus `status`
+- [ ] Fan auto reads as low (1). Test whether changing the setpoint over Modbus cancels it
+- [ ] Confirm cool, dry and auto with a wall controller plus `status`
       (cool only while no other unit is heating)
-- [ ] `hvac_action` from register 118 + 6(n-1), once its meaning is confirmed
+- [ ] `hvac_action` for cool, dry and auto (heat uses register 119 + 6(n-1), since 1.1.0)
 - [ ] Defrost: wall controllers show "MELT"; no register found yet
 - [ ] Room names (the user renames devices in Home Assistant)
 - [ ] Optional: prebuilt images on GHCR, icon, licence

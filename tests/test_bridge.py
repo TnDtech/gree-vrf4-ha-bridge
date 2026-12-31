@@ -25,6 +25,7 @@ class FakeModule(socketserver.ThreadingTCPServer):
         for n in range(16):
             self.regs[1 + 5 * n:6 + 5 * n] = [230, 12, 2, 260, 200]
             self.regs[81 + 2 * n] = 235
+            self.regs[119 + 6 * n] = 40
         self.loss, self.random, self.writes = loss, random.Random(1), 0
         super().__init__(("127.0.0.1", 0), Handler)
 
@@ -87,6 +88,20 @@ def test_poll_publishes_all_units(setup):
         state = json.loads(sent[f"gree_vrf/unit_{unit:02}/state"])
         assert (state["mode"], state["fan"]) == ("heat", "medium")
         assert (state["setpoint"], state["room"]) == (23.0, 23.5)
+
+
+def test_action_follows_mode_and_valve(setup):
+    server, bridge, sent = setup()
+    server.regs[119] = 142                      # unit 1 heating
+    server.regs[118 + 6] = 1                    # unit 2: only the fan runs on
+    server.regs[2 + 5 * 2] = 4                  # unit 3 off
+    server.regs[2 + 5 * 3] = 11                 # unit 4 fan only
+    server.regs[2 + 5 * 4] = 9                  # unit 5 cool, not confirmed
+    server.regs[209] = 41                       # unit 16 heating
+    bridge.poll()
+    actions = [json.loads(sent[f"gree_vrf/unit_{unit:02}/state"])["action"]
+               for unit in (1, 2, 3, 4, 5, 16)]
+    assert actions == ["heating", "idle", "off", "fan", "None", "heating"]
 
 
 def test_commands_change_only_what_was_asked(setup):

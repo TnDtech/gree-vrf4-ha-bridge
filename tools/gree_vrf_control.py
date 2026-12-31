@@ -18,7 +18,7 @@ values, but only while the unit still holds exactly what it held when you said y
 Registers for unit n = 1..16
   1 + 5(n-1)   setpoint, degrees C x 10
   2 + 5(n-1)   bit 3 = on, bits 0-2 = mode (3 fan only, 4 heat)
-  3 + 5(n-1)   fan speed (1 low, 3 high)
+  3 + 5(n-1)   fan speed (1 low, 2 medium, 3 high)
   81 + 2(n-1)  room temperature, degrees C x 10
 """
 import argparse
@@ -34,7 +34,7 @@ from gree_modbus_explorer import (Client, ConnectError, ModbusError, NoReply,
 MODE_NAMES = {1: "cool?", 2: "dry?", 3: "fan", 4: "heat", 5: "auto?"}
 MODES = {"fan": 3, "heat": 4}
 FANS = {"low": 1, "medium": 2, "high": 3}
-FAN_NAMES = {1: "low", 2: "medium?", 3: "high"}
+FAN_NAMES = {1: "low", 2: "medium", 3: "high"}
 POWER_BIT = 0x08
 MODE_BITS = 0x07
 

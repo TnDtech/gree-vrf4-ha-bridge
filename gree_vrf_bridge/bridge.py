@@ -6,6 +6,7 @@ Holding registers for indoor unit n = 1..16
   3 + 5(n-1)   fan speed
   4, 5         kept as read
   81 + 2(n-1)  room temperature, degrees C x 10
+  119 + 6(n-1) probably valve opening, 40 = closed or minimum (read only)
 
 The module loses many requests and accepts only writes of all five registers, so every
 read is retried, and every write starts from fresh values and is read back.
@@ -33,6 +34,7 @@ HEAT_MODES = {"heat": 4, "fan_only": 3}
 COOL_MODES = {"cool": 1, "dry": 2, "auto": 5}
 FANS = {"low": 1, "medium": 2, "high": 3}
 FAN_NAMES = {value: name for name, value in FANS.items()}
+VALVE_CLOSED = 40
 OFFLINE_AFTER = 300
 READ_TRIES = 9
 WRITE_TRIES = 8
@@ -135,6 +137,7 @@ class Bridge:
         self.mode_names = {value: name for name, value in self.modes.items()}
         self.modbus = Modbus(options["host"], options["port"], options["slave"])
         self.blocks, self.rooms, self.published = {}, {}, {}
+        self.valves = {}
         self.pending, self.lock = {}, threading.Lock()
         self.wake, self.stop = threading.Event(), threading.Event()
         self.last_ok, self.online = 0.0, False
@@ -171,6 +174,8 @@ class Bridge:
                 "modes": ["off", *self.modes],
                 "mode_state_topic": f"{topic}/state",
                 "mode_state_template": "{{ value_json.mode }}",
+                "action_topic": f"{topic}/state",
+                "action_template": "{{ value_json.action }}",
                 "mode_command_topic": f"{topic}/set/mode",
                 "power_command_topic": f"{topic}/set/power",
                 "payload_on": "ON",
@@ -244,6 +249,19 @@ class Bridge:
             log.info("Gree link is %s", "up" if online else "down")
             self.mqtt.publish(STATUS, "online" if online else "offline", 1, True)
 
+    @staticmethod
+    def action(block, valve):
+        """What the unit is doing, or None where that has not been observed yet."""
+        if not block[1] & ON:
+            return "off"
+        mode = block[1] & MODE_BITS
+        if mode == HEAT_MODES["fan_only"]:
+            return "fan"
+        if mode == HEAT_MODES["heat"] and valve is not None:
+            # Not the fan speed: the fan runs on after heating stops.
+            return "heating" if valve > VALVE_CLOSED else "idle"
+        return None
+
     def publish(self, unit):
         block, room = self.blocks.get(unit), self.rooms.get(unit)
         if block is None or room is None:
@@ -252,6 +270,7 @@ class Bridge:
         fan = FAN_NAMES.get(block[2])
         state = json.dumps({"mode": mode or "None", "fan": fan or "None",
                             "setpoint": block[0] / 10, "room": room / 10,
+                            "action": self.action(block, self.valves.get(unit)) or "None",
                             "raw": block})
         if self.published.get(unit) != state:
             if mode is None or fan is None:
@@ -331,6 +350,16 @@ class Bridge:
                     self.rooms[first + i] = values[2 * i]
             except LinkError as exc:
                 log.debug("poll: %s", exc)
+        for first in (1, 9):
+            self.run_commands()
+            try:
+                values = self.read(114 + 6 * (first - 1), 48)
+                for i in range(8):
+                    self.valves[first + i] = values[6 * i + 5]
+            except LinkError as exc:
+                log.debug("poll: %s", exc)
+                for i in range(8):
+                    self.valves.pop(first + i, None)  # unknown beats outdated
         for unit in UNITS:
             self.publish(unit)
         if time.monotonic() - self.last_ok > OFFLINE_AFTER:

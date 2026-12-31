@@ -13,7 +13,7 @@ Serial side: 9600 8N1. On DIP1, a switch set to ON counts as 0.
 | `0` | 0x6006, unknown | |
 | `1 + 5(n-1)` | Setpoint, C x 10 | Confirmed, read and write |
 | `2 + 5(n-1)` | Bit 3 = on, bits 0-2 = mode | On/off confirmed, read and write |
-| `3 + 5(n-1)` | Fan: 1 low, 3 high | Confirmed, read and write |
+| `3 + 5(n-1)` | Fan: 1 low, 2 medium, 3 high | Confirmed, read and write |
 | `4 + 5(n-1)` | 260 or 0, maybe cooling energy-saving limit | Guess |
 | `5 + 5(n-1)` | 200 or 0, maybe heating energy-saving limit | Guess |
 | `81 + 2(n-1)` | Room temperature, C x 10 | Matched the building |
@@ -21,15 +21,49 @@ Serial side: 9600 8N1. On DIP1, a switch set to ON counts as 0.
 | `113` | 90 or 100, system-wide | Unknown |
 | `114 + 6(n-1)` | 0, 3 or 5 | Unknown |
 | `115..117 + 6(n-1)` | Coil or pipe temperatures, C x 10 | Likely |
-| `118 + 6(n-1)` | 0, 1 or 2, maybe actual fan speed | Guess |
-| `119 + 6(n-1)` | 40, 120 or 184, maybe valve opening | Guess |
+| `118 + 6(n-1)` | 0 to 3, actual fan speed | Confirmed: unit 16 in heat, unit 8 in fan only |
+| `119 + 6(n-1)` | 40 to 211 seen, 40 most often, maybe valve opening | Likely, followed a test on unit 16 |
+
+### Snapshot of 118 and 119, 2026-12-31
+
+Read-only, 13 passes in about a minute. All 16 units were on in heat; fan setting 2,
+except unit 16 with 3.
+
+| `118` | Units | `119` |
+|---|---|---|
+| 2 | 3, 4, 6, 8, 11, 13 | 120 to 211 |
+| 2 | 10 | 40 |
+| 1 | 1, 12 | 40 |
+| 0 | 2, 5, 7, 9, 14, 15, 16 | 40 |
+
+This fits 118 = actual fan speed and 119 = valve opening (40 = closed or minimum). Unit 10 shows that 118 above 0
+does not always go with 119 above 40, so the two may not give the same `hvac_action`.
+
+Test on unit 16 the same day, in heat, room 23 C, changed through Modbus:
+
+| Change | `119` | `118` |
+|---|---|---|
+| Start: setpoint 21, fan 2 | 40 | 0 |
+| Setpoint 25 | 142 | 2, a few seconds after `119` |
+| Fan 3 | 138, then 135 | 3 |
+| Setpoint 21 | 40 after about 25 s | 1, about 8 s after `119` |
+
+So the fan seems to run on at low speed after heating stops, and 118 above 0 alone does
+not mean heating. Someone at the unit confirmed the wall controller's medium and high, and
+heard the fan start, get louder and slow down. The bridge derives `hvac_action` in heat
+from `119` above 40.
 
 210-300 read 0. Function 1 (coils) answers, but no useful coil was found.
 Functions 2 and 4 get no answer.
 
 Modes: 3 fan only and 4 heat were seen on the unit. 1 cool, 2 dry and 5 auto come from
-newer Gree lists and are **not confirmed**. Fan 2 is probably medium: 15 units read 2, but
-it has not been compared with a wall controller.
+newer Gree lists and are **not confirmed**. Fan 2 is medium: confirmed
+with unit 16 and its wall controller on 2026-12-31.
+
+Fan auto cannot be told from low: unit 16 read 1 with its wall controller on Auto and on
+Low. Registers 0-209 and coils 0-399 showed no other difference (2026-12-31, unit in heat
+but not heating). Not tested: whether a five-register write, which then sends fan 1,
+switches a unit from Auto to Low. No value for setting auto is known.
 
 After a change between fan only and heat, the setpoint register also changed (24 and
 20 C), so the unit may keep one setpoint per mode.
@@ -39,6 +73,7 @@ After a change between fan only and heat, the setpoint register also changed (24
 - Function 16 with **all five registers** of one unit, from `1 + 5(n-1)`.
 - Single-register writes (function 6, or 16 with one register) are silently ignored:
   6 tries each, all failed.
+- Confirmed on units 16 and 8 (unit 8: fan 2 to 3, wall controller followed, 2026-12-31).
 - Read the block just before writing, change only what is needed, read back afterwards.
 
 ## Lost requests

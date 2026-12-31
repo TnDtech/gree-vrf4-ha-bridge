@@ -19,4 +19,6 @@ The units appear under **Settings > Devices & services > MQTT**.
 - Changes take a few seconds and show up once the module confirms them.
 - Commands are dropped, not queued, while the link is down.
 - Units become unavailable after 5 minutes without any reply.
+- Fan speed Auto can only be set on the wall controller, and shows as low here. Changing
+  anything on such a unit from Home Assistant might switch its fan to low (not tested).
 - Run only one copy of this app at a time.
