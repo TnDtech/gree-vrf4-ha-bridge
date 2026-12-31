@@ -395,11 +395,19 @@ def mqtt_service():
             time.sleep(10)
 
 
+def with_login(broker, options):
+    """Use the login from the app's settings, if there is one, over the Supervisor's."""
+    if not options.get("mqtt_username"):
+        return broker
+    return {**broker, "username": options["mqtt_username"],
+            "password": options.get("mqtt_password")}
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     with open("/data/options.json") as handle:
         options = json.load(handle)
-    bridge = Bridge(options, mqtt_service())
+    bridge = Bridge(options, with_login(mqtt_service(), options))
     for name in (signal.SIGTERM, signal.SIGINT):
         signal.signal(name, lambda *_: bridge.stop.set())
     bridge.run()

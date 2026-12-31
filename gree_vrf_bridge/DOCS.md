@@ -1,6 +1,7 @@
 # Gree VRF Bridge
 
-Needs an MQTT broker, such as the Mosquitto app. The login is picked up automatically.
+Needs an MQTT broker, such as the Mosquitto app. The login is picked up automatically,
+unless you enter one below.
 
 ## Settings
 
@@ -11,6 +12,8 @@ Needs an MQTT broker, such as the Mosquitto app. The login is picked up automati
 | `slave` | Modbus address set on the ME30's DIP1 switch |
 | `poll_interval` | Seconds between readings |
 | `cooling_modes` | Adds cool, dry and auto. Their values are **not confirmed** yet |
+| `mqtt_username` | Optional. Used instead of the automatic login |
+| `mqtt_password` | Optional. Used only together with `mqtt_username` |
 
 The units appear under **Settings > Devices & services > MQTT**.
 

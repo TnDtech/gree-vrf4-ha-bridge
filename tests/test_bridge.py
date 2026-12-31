@@ -152,8 +152,16 @@ def test_bad_or_old_commands_are_ignored(setup, topic, payload, retain):
     assert not bridge.pending
 
 
+def test_login_from_the_settings_wins():
+    service = {"host": "core-mosquitto", "port": 1883, "username": "a", "password": "b"}
+    assert module.with_login(service, {}) == service
+    assert module.with_login(service, {"mqtt_username": ""}) == service
+    own = module.with_login(service, {"mqtt_username": "me", "mqtt_password": "pw"})
+    assert own == {**service, "username": "me", "password": "pw"}
+
+
 def test_config_matches_the_options_the_bridge_reads():
     config = yaml.safe_load((ROOT / "gree_vrf_bridge/config.yaml").read_text())
     assert set(config["schema"]) == {"host", "port", "slave", "poll_interval",
-                                     "cooling_modes"}
+                                     "cooling_modes", "mqtt_username", "mqtt_password"}
     assert "mqtt:need" in config["services"]
