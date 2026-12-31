@@ -21,7 +21,14 @@ for the register map.
 
     python tools/gree_vrf_control.py status --host <converter address>
 
+`tools/gree_change_log.py` records every change to a CSV file, read-only, to help find out
+what rare events such as defrost look like.
+
 ## Tests
 
     pip install -r requirements-dev.txt
     python -m pytest
+
+## Licence
+
+[MIT](LICENSE)

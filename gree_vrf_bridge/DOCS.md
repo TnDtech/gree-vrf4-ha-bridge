@@ -15,7 +15,8 @@ unless you enter one below.
 | `mqtt_username` | Optional. Used instead of the automatic login |
 | `mqtt_password` | Optional. Used only together with `mqtt_username` |
 
-The units appear under **Settings > Devices & services > MQTT**.
+The units appear under **Settings > Devices & services > MQTT**, named by unit number.
+Assign each one to an area there to match it to a room.
 
 ## Good to know
 

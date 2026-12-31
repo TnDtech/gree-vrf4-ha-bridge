@@ -34,6 +34,6 @@ Assistant offers no update. There is no `image:` key, so each device builds the 
 - [ ] Confirm cool, dry and auto with a wall controller plus `status`
       (cool only while no other unit is heating)
 - [ ] `hvac_action` for cool, dry and auto (heat uses register 119 + 6(n-1), since 1.1.0)
-- [ ] Defrost: wall controllers show "MELT"; no register found yet
-- [ ] Room names (the user renames devices in Home Assistant)
-- [ ] Optional: prebuilt images on GHCR, icon, licence
+- [ ] Defrost: wall controllers show "MELT"; no register found yet. Log one with
+      `tools/gree_change_log.py` (read-only), then compare
+- [ ] Optional: prebuilt images on GHCR, icon

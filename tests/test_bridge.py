@@ -1,4 +1,6 @@
 """Runs the bridge against a simulated ME30-00/E2 that loses requests."""
+import csv
+import io
 import json
 import pathlib
 import random
@@ -13,7 +15,9 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "gree_vrf_bridge"))
+sys.path.insert(0, str(ROOT / "tools"))
 import bridge as module  # noqa: E402
+import gree_change_log as change_log  # noqa: E402
 
 
 class FakeModule(socketserver.ThreadingTCPServer):
@@ -158,6 +162,22 @@ def test_login_from_the_settings_wins():
     assert module.with_login(service, {"mqtt_username": ""}) == service
     own = module.with_login(service, {"mqtt_username": "me", "mqtt_password": "pw"})
     assert own == {**service, "username": "me", "password": "pw"}
+
+
+def test_change_log_records_changes_and_never_writes(setup):
+    server, bridge, _ = setup()
+    out, known = io.StringIO(), {}
+    log = change_log.Log(out)
+    client = change_log.Client(*bridge.modbus.address, "tcp", 0.2, 0)
+    blocks = [(3, 1, 40), (3, 162, 48)]
+    assert change_log.one_pass(client, 18, known, log, blocks) == (0, 0)
+    server.regs[23], server.regs[209] = 3, 142
+    assert change_log.one_pass(client, 18, known, log, blocks) == (2, 0)
+    client.close()
+    rows = [row[1:] for row in csv.reader(io.StringIO(out.getvalue()))]
+    assert rows[-2:] == [["register", "23", "2", "3", "unit 5 fan setting"],
+                         ["register", "209", "40", "142", "unit 16 valve 119"]]
+    assert server.writes == 0
 
 
 def test_config_matches_the_options_the_bridge_reads():
