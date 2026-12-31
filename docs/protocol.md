@@ -62,8 +62,8 @@ with unit 16 and its wall controller on 2026-12-31.
 
 Fan auto cannot be told from low: unit 16 read 1 with its wall controller on Auto and on
 Low. Registers 0-209 and coils 0-399 showed no other difference (2026-12-31, unit in heat
-but not heating). Not tested: whether a five-register write, which then sends fan 1,
-switches a unit from Auto to Low. No value for setting auto is known.
+but not heating). A five-register write cancels auto, even when only the setpoint changes:
+confirmed on unit 16 from Home Assistant, 2026-12-31. No value for setting auto is known.
 
 After a change between fan only and heat, the setpoint register also changed (24 and
 20 C), so the unit may keep one setpoint per mode.
