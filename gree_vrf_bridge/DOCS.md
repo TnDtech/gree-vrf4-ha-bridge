@@ -1,0 +1,22 @@
+# Gree VRF Bridge
+
+Needs an MQTT broker, such as the Mosquitto app. The login is picked up automatically.
+
+## Settings
+
+| Setting | Meaning |
+|---|---|
+| `host` | Address of the RS485-to-Ethernet converter |
+| `port` | Its Modbus TCP port |
+| `slave` | Modbus address set on the ME30's DIP1 switch |
+| `poll_interval` | Seconds between readings |
+| `cooling_modes` | Adds cool, dry and auto. Their values are **not confirmed** yet |
+
+The units appear under **Settings > Devices & services > MQTT**.
+
+## Good to know
+
+- Changes take a few seconds and show up once the module confirms them.
+- Commands are dropped, not queued, while the link is down.
+- Units become unavailable after 5 minutes without any reply.
+- Run only one copy of this app at a time.
