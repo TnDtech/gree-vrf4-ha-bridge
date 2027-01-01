@@ -92,7 +92,8 @@ Running normally, `462` was either 1.775 x `483` or that plus 112, within 1 or 2
 looks like a second, fixed-speed compressor. At 30 Hz the sums differ by up to 8.
 A third compressor adds another 112: on 2027-01-01, 11:33:42 to 11:35:22, `462` was 331 at
 60 Hz (the formula gives 330.5) and a power meter rose by about 3.9 kW, evenly on three
-phases. It was seen only once, during a defrost, never in normal heating.
+phases. It was seen again from 16:27:34 to 16:29:11, both times in a long defrost (see below),
+never in normal heating.
 
 No pressure register was identified. The app calculates both pressures from `464` and `465`
 with the saturation curve of R410A, the refrigerant on the outdoor unit's nameplate. They
@@ -131,6 +132,15 @@ when the second log began.
   11:45:15. In all four defrosts of the Home Assistant history, 10:30 to 14:10, and in both logs
   it reached exactly 480. With 480 as the limit both logs still show each defrost without a gap,
   starting 19 to 23 s later. It is not known whether normal heating can reach 480 too.
+- The limit of 480 held on the live system (1.5.3, 2027-01-01): `484` rose to 390 in normal
+  heating from 16:29 to 16:39 without a false defrost, and both later ones were shown, at
+  16:24:48 and 16:39:28, about 10 s after the power began to fall.
+- Two kinds of event reach 480. The short one (10:37, 11:45, 12:42, 16:39) lasts 74 to 97 s and
+  `465` was at -9 to -10 C just before it. The long one (11:30, 16:24) lasts 263 to 278 s, and
+  `465` was only -2 to -4 C before it. In it the outdoor fan runs, `462` goes 254, 182, 331 (three
+  compressors), `463` rises by 4 to 6 C, and a short one follows 10 to 15 min later.
+  Guess: the long one is a timed cycle, maybe oil return, and not caused by frost. The two
+  were 4 h 54 min apart. The app shows both as a defrost.
 - The outdoor fan alone does not show a defrost: it ran at 10 to 35 during the one at 11:30.
 - The app uses a variant that should also work with units off: `484` at 480 (since 1.5.3), **or**
   `492` = 0 with `119` = 150 on every unit that is on in heat. Only those units show it.
