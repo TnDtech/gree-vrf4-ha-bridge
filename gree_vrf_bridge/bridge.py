@@ -41,13 +41,13 @@ ACTIONS = {"heat": "heating", "cool": "cooling", "dry": "drying"}
 FANS = {"low": 1, "medium": 2, "high": 3}
 FAN_NAMES = {value: name for name, value in FANS.items()}
 VALVE_CLOSED = 40
-# Seen in two defrosts, see docs/protocol.md. Normal heating: 484 up to 250, 492 above 0.
-DEFROST_484, DEFROST_VALVE = 300, 150
+# See docs/protocol.md. 484 sits at 480 in a defrost; normal heating reached 396.
+DEFROST_484, DEFROST_VALVE = 480, 150
 OUTDOOR_START, OUTDOOR_COUNT = 462, 31
 # Register 462 is 1.775 x 483 with the inverter compressor alone, and about 112 more with a
-# second, fixed-speed one. A third has not been seen; it is assumed to add another 112.
+# second, fixed-speed one. A third adds another 112; it was seen during a defrost.
 OUTPUT_PER_HZ, FIXED_COMPRESSOR = 1.775, 112
-WATTS_PER_OUTPUT = 45  # a rough guess, to be calibrated with a power meter
+WATTS_PER_OUTPUT = 37  # from a power meter on one system in heat, see docs/protocol.md
 # key: (name, unit, device class, diagnostic)
 OUTDOOR_SENSORS = {
     "power": ("Estimated power", "W", "power", False),

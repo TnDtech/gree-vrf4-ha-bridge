@@ -22,8 +22,9 @@ Assign each one to an area there to match it to a room.
 ## Estimated power
 
 The module reports no power value. The app multiplies "Compressor output" by
-`watts_per_output`. The default of 45 is a guess, so the result can be far off. It leaves
-out the fans, standby power and the effect of the outdoor temperature.
+`watts_per_output`. The default of 37 comes from a power meter on one system in heat, where the
+average was right within about 10%. Single moments can be further off, and cooling was not
+measured. Other systems may need another value.
 
 To calibrate it with a power meter, compare two moments a few minutes apart when the output
 changed a lot and nothing else in the building did. `watts_per_output` is the change in

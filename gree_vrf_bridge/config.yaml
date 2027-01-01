@@ -1,5 +1,5 @@
 name: Gree VRF Bridge
-version: "1.5.2"
+version: "1.5.3"
 slug: gree_vrf_bridge
 description: Gree ME30-00/E2 indoor units as MQTT thermostats
 arch:
@@ -15,7 +15,7 @@ options:
   slave: 18
   poll_interval: 20
   season: heating
-  watts_per_output: 45
+  watts_per_output: 37
 schema:
   host: str
   port: port

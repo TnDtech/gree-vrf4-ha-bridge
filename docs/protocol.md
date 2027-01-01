@@ -78,7 +78,7 @@ was compared with the outdoor unit's own display.
 | Register | Meaning | Confidence |
 |---|---|---|
 | `441`, `463`, `113` | Outdoor temperature, C x 10 | Likely: 9 to 10 C matched the weather |
-| `462` | Target compressor output, 0 to 187, no known unit | Likely |
+| `462` | Target compressor output, 0 to 331, no known unit | Likely: follows a power meter |
 | `464` | Condensing temperature, C x 10, signed | Likely |
 | `465` | Evaporating temperature, C x 10, signed | Likely |
 | `468` | Inverter compressor speed, 0 to 88, probably Hz; follows `483` | Likely |
@@ -90,15 +90,19 @@ was compared with the outdoor unit's own display.
 
 Running normally, `462` was either 1.775 x `483` or that plus 112, within 1 or 2. This
 looks like a second, fixed-speed compressor. At 30 Hz the sums differ by up to 8.
-Guess: a third compressor would add another 112. None has been seen, and it is not known
-whether the unit has one. The app counts up to 3 on that assumption.
+A third compressor adds another 112: on 2027-01-01, 11:33:42 to 11:35:22, `462` was 331 at
+60 Hz (the formula gives 330.5) and a power meter rose by about 3.9 kW, evenly on three
+phases. It was seen only once, during a defrost, never in normal heating.
 
 No pressure register was identified. The app calculates both pressures from `464` and `465`
 with the saturation curve of R410A, the refrigerant on the outdoor unit's nameplate. They
 have not been compared with a gauge.
 
-No register for electric power was found. The app's estimate is `462` x 45 W while `468` is
-above 0. The 45 is a guess (it puts the second compressor at about 5 kW), not a measurement.
+No register for electric power was found. The app's estimate is `462` x 37 W while `468` is
+above 0. The 37 comes from a three-phase meter on the whole office, 3.5 hours in heat on
+2027-01-01: energy over the period gave 35 to 38, depending on what the rest of the office
+used (1.7 to 2.1 kW assumed). The second compressor alone gave about 33 (3.7 kW), defrosts 25
+to 30. Expect about 10% error on average and more at single moments. Cooling was not measured.
 
 ## Defrost ("MELT")
 
@@ -122,10 +126,16 @@ in the other 80 minutes or so, when `484` stayed at 156 or less outside the reco
 less during it). In these logs nobody noted when MELT appeared, and the sign was already on
 when the second log began.
 
-- The app uses a variant that should also work with units off: `484` at 300 or more, **or**
+- **The limit of 300 was wrong.** On 2027-01-01 `484` climbed from 300 to 396 in normal heating
+  (11:38:47 to 11:44:45, outdoor fan at 28 to 60, power rising). The real defrost began at about
+  11:45:15. In all four defrosts of the Home Assistant history, 10:30 to 14:10, and in both logs
+  it reached exactly 480. With 480 as the limit both logs still show each defrost without a gap,
+  starting 19 to 23 s later. It is not known whether normal heating can reach 480 too.
+- The outdoor fan alone does not show a defrost: it ran at 10 to 35 during the one at 11:30.
+- The app uses a variant that should also work with units off: `484` at 480 (since 1.5.3), **or**
   `492` = 0 with `119` = 150 on every unit that is on in heat. Only those units show it.
   **Confirmed in heat** by the user on the live system (1.5.2, 2027-01-01): it matched what the
-  indoor units showed and did. Exact start and end times were not noted.
+  indoor units showed and did, apart from the early start above. Exact times were not noted.
 - Not tested in cool, where `484` may be high normally, or with some units off (their `119`
   may not go to 150).
 - Units that call for heat keep `119` at 150 for a while after the rule ends, so `119` above

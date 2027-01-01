@@ -36,5 +36,5 @@ Assistant offers no update. There is no `image:` key, so each device builds the 
 - [ ] Other error codes: only E7's coil is known. Note the `signals` of a unit that shows one
 - [ ] Defrost ("MELT"): in the app since 1.4.0, confirmed in heat on the live system, see
       `docs/protocol.md`. Still to do: try it with some units off
-- [ ] Outdoor unit: calibrate `watts_per_output` with the office power meter; 45 is a guess
+- [ ] Outdoor unit: `watts_per_output` is 37, measured in heat only. Check it in cooling
 - [ ] Optional: prebuilt images on GHCR, icon

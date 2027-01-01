@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.3
+
+- Fixed: "Defrost" and "defrosting" could appear several minutes too early, because the outdoor
+  unit's expansion valve can also open wide in normal heating. They may now start about 20 seconds
+  late instead.
+- The default of `watts_per_output` is now 37 instead of 45, measured with a power meter in heat.
+  If your configuration still shows 45, change it by hand.
+- The third compressor is confirmed; the app already counted it. No change in behaviour.
+
 ## 1.5.2
 
 - Estimated high and low pressure of the outdoor unit, in bar as a gauge would show it. They are
