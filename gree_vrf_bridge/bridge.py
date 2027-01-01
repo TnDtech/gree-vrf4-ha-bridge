@@ -7,6 +7,7 @@ Holding registers for indoor unit n = 1..16
   4, 5         kept as read
   81 + 2(n-1)  room temperature, degrees C x 10
   119 + 6(n-1) probably valve opening, 40 = closed or minimum (read only)
+  484, 492     outdoor unit, probably expansion valve and fan; used to detect defrost
 Coils, read only: 40 for each unit from 150 + 40(n-1); offset 9 = E7 mode conflict
 
 The module loses many requests and accepts only writes of all five registers, so every
@@ -39,6 +40,8 @@ ACTIONS = {"heat": "heating", "cool": "cooling", "dry": "drying"}
 FANS = {"low": 1, "medium": 2, "high": 3}
 FAN_NAMES = {value: name for name, value in FANS.items()}
 VALVE_CLOSED = 40
+# Seen in two defrosts, see docs/protocol.md. Normal heating: 484 up to 250, 492 above 0.
+DEFROST_484, DEFROST_VALVE = 300, 150
 COILS = 40
 # Coil offset within a unit's 40 -> code on the wall controller. Add only codes seen on a
 # real unit: other coils are on in normal operation too.
@@ -150,6 +153,7 @@ class Bridge:
         self.modbus = Modbus(options["host"], options["port"], options["slave"])
         self.blocks, self.rooms, self.published = {}, {}, {}
         self.valves, self.signals = {}, {}
+        self.outdoor, self.defrost = None, False  # outdoor: registers 484 and 492
         self.e7_seen, self.e7_handled = {}, set()
         self.pending, self.lock = {}, threading.Lock()
         self.wake, self.stop = threading.Event(), threading.Event()
@@ -290,14 +294,27 @@ class Bridge:
             log.info("Gree link is %s", "up" if online else "down")
             self.mqtt.publish(STATUS, "online" if online else "offline", 1, True)
 
+    def is_defrosting(self):
+        """True if the system seems to defrost. Only meaningful for units in heat."""
+        if self.outdoor is None:
+            return False
+        valve, fan = self.outdoor
+        heating = [self.valves[unit] for unit, block in self.blocks.items()
+                   if block[1] & (ON | MODE_BITS) == ON | MODES["heat"]
+                   and unit in self.valves]
+        return bool(heating) and (valve >= DEFROST_484 or fan == 0 and
+                                  all(v == DEFROST_VALVE for v in heating))
+
     @staticmethod
-    def action(block, valve):
+    def action(block, valve, defrost=False):
         """What the unit is doing, or None where that has not been observed yet."""
         if not block[1] & ON:
             return "off"
         mode = MODE_NAMES.get(block[1] & MODE_BITS)
         if mode == "fan_only":
             return "fan"
+        if mode == "heat" and defrost:
+            return "defrosting"
         if mode in ACTIONS and valve is not None:
             # Not the fan speed: the fan runs on after heating or cooling stops.
             return ACTIONS[mode] if valve > VALVE_CLOSED else "idle"
@@ -322,7 +339,8 @@ class Bridge:
         fan = FAN_NAMES.get(block[2])
         state = json.dumps({"mode": shown, "fan": fan or "None",
                             "setpoint": block[0] / 10, "room": room / 10,
-                            "action": self.action(block, self.valves.get(unit)) or "None",
+                            "action": self.action(block, self.valves.get(unit),
+                                                  self.defrost) or "None",
                             "conflict": "ON" if conflict or "E7" in errors else "OFF",
                             "error": error, "signals": signals,
                             "raw": block})
@@ -471,6 +489,17 @@ class Bridge:
                 log.debug("poll: %s", exc)
                 for i in range(8):
                     self.valves.pop(first + i, None)  # unknown beats outdated
+        self.run_commands()
+        try:
+            values = self.read(484, 9)
+            self.outdoor = values[0], values[8]
+        except LinkError as exc:
+            log.debug("poll: %s", exc)
+            self.outdoor = None
+        defrost = self.is_defrosting()
+        if defrost != self.defrost:
+            self.defrost = defrost
+            log.info("Defrost %s", "started" if defrost else "ended")
         self.read_signals()
         self.correct_conflicts()
         for unit in UNITS:

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+
+- Shows "defrosting" for units in heat while the outdoor unit defrosts ("MELT" on the wall
+  controllers). Before, they were shown as heating or idle. Based on two recorded defrosts, so the
+  start and end may differ a little from the wall controller. Nothing is written.
+
 ## 1.3.1
 
 - Tries a write up to 16 times instead of 8, so that far fewer commands are dropped.

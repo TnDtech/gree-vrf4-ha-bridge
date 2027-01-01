@@ -70,6 +70,37 @@ mode 4 (heat) while unit 16 cooled, so a stored mode does not seem to block othe
 
 210-399 read 0. 400-513 and 800-803 hold values that look like the outdoor unit's: unknown.
 
+## Defrost ("MELT")
+
+Two defrosts were logged with `tools/gree_change_log.py` on 2027-01-01, all 16 units on in
+heat. No coil or register was found that means "MELT" by itself, but both defrosts showed
+the same sequence. Times are when the logger saw a change, one pass about every 15 s:
+
+| Step | First | Second |
+|---|---|---|
+| `484` jumps to 300-480; all `119` at 40, heating units' fans stop | 08:42:53 | before 09:30:19 |
+| `492` and `510` reach 0 | 08:43:26 | 09:30:43 |
+| `119` = 150 on all 16 units | 08:43:40 | 09:31:09 |
+| `462` = 0, coil `797` = 0 | 08:44:10 | 09:31:39 |
+| Coil `797` back to 1 | 08:44:51 | 09:32:15 |
+| `119` back to 40 on units not calling for heat | 08:45:37 | 09:32:50 |
+| MELT noted as gone | 08:48:10, noted late | 09:33:11, unit 16 |
+
+Candidate rule, heat only: defrost = `484` at 300 or more, **or** `119` = 150 on all units.
+It was true without a gap from 08:42:53 to 08:45:37 and from 09:30:20 to 09:32:50, and never
+in the other 80 minutes or so, when `484` stayed at 156 or less outside the recovery (250 or
+less during it). **Likely, not confirmed**: nobody noted when MELT appeared, and the sign was
+already on when the second log began.
+
+- The app uses a variant that should also work with units off: `484` at 300 or more, **or**
+  `492` = 0 with `119` = 150 on every unit that is on in heat. Only those units show it.
+- Not tested in cool, where `484` may be high normally, or with some units off (their `119`
+  may not go to 150).
+- Units that call for heat keep `119` at 150 for a while after the rule ends, so `119` above
+  40 would show them as heating during a defrost.
+- Guesses: `484` outdoor expansion valve, `492`/`510` outdoor fan, `462` compressor speed,
+  coil `797` compressor running.
+
 ## Coils (function 1)
 
 Each unit has 40 coils from `150 + 40(n-1)`; where the block really begins is a guess.

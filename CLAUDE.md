@@ -34,6 +34,6 @@ Assistant offers no update. There is no `image:` key, so each device builds the 
 ## Open points
 
 - [ ] Other error codes: only E7's coil is known. Note the `signals` of a unit that shows one
-- [ ] Defrost: wall controllers show "MELT"; no register found yet. Log one with
-      `tools/gree_change_log.py` (read-only, app stopped), then compare
+- [ ] Defrost ("MELT"): in the app since 1.4.0 from two logs, see `docs/protocol.md`. Still to do:
+      compare its start and end with a wall controller, and try it with some units off
 - [ ] Optional: prebuilt images on GHCR, icon

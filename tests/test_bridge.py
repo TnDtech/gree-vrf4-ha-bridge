@@ -30,6 +30,7 @@ class FakeModule(socketserver.ThreadingTCPServer):
             self.regs[1 + 5 * n:6 + 5 * n] = [230, 12, 2, 260, 200]
             self.regs[81 + 2 * n] = 235
             self.regs[119 + 6 * n] = 40
+        self.regs[484], self.regs[492] = 127, 60
         self.loss, self.random, self.writes = loss, random.Random(1), 0
         super().__init__(("127.0.0.1", 0), Handler)
 
@@ -114,6 +115,37 @@ def test_action_follows_mode_and_valve(setup):
     actions = [json.loads(sent[f"gree_vrf/unit_{unit:02}/state"])["action"]
                for unit in (1, 2, 3, 4, 5, 16)]
     assert actions == ["heating", "idle", "off", "fan", "idle", "heating"]
+
+
+@pytest.mark.parametrize("r484,r492,valve,expected", [
+    (311, 49, 40, "defrosting"),     # start: the valves have just closed
+    (480, 0, 150, "defrosting"),
+    (0, 0, 150, "defrosting"),       # compressor stopped
+    (250, 11, 150, "heating"),       # recovery
+    (127, 60, 150, "heating"),       # a normal opening that happens to be 150
+    (127, 0, 40, "idle"),            # nothing calls for heat
+])
+def test_defrost(setup, r484, r492, valve, expected):
+    server, bridge, sent = setup()
+    server.regs[484], server.regs[492] = r484, r492
+    for n in range(16):
+        server.regs[119 + 6 * n] = valve
+    server.regs[2], server.regs[119] = 4, 0      # unit 1 off
+    server.regs[7] = 11                          # unit 2 fan only
+    bridge.poll()
+    actions = [json.loads(sent[f"gree_vrf/unit_{unit:02}/state"])["action"]
+               for unit in range(1, 17)]
+    assert actions == ["off", "fan"] + [expected] * 14
+    assert server.writes == 0
+
+
+def test_no_defrost_in_cool(setup):
+    server, bridge, sent = setup(season="cooling")
+    server.regs[484] = 480
+    for n in range(16):
+        server.regs[2 + 5 * n], server.regs[119 + 6 * n] = 9, 150
+    bridge.poll()
+    assert json.loads(sent["gree_vrf/unit_01/state"])["action"] == "cooling"
 
 
 def test_cooling_season(setup):
