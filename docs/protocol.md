@@ -119,11 +119,13 @@ the same sequence. Times are when the logger saw a change, one pass about every 
 Candidate rule, heat only: defrost = `484` at 300 or more, **or** `119` = 150 on all units.
 It was true without a gap from 08:42:53 to 08:45:37 and from 09:30:20 to 09:32:50, and never
 in the other 80 minutes or so, when `484` stayed at 156 or less outside the recovery (250 or
-less during it). **Likely, not confirmed**: nobody noted when MELT appeared, and the sign was
-already on when the second log began.
+less during it). In these logs nobody noted when MELT appeared, and the sign was already on
+when the second log began.
 
 - The app uses a variant that should also work with units off: `484` at 300 or more, **or**
   `492` = 0 with `119` = 150 on every unit that is on in heat. Only those units show it.
+  **Confirmed in heat** by the user on the live system (1.5.2, 2027-01-01): it matched what the
+  indoor units showed and did. Exact start and end times were not noted.
 - Not tested in cool, where `484` may be high normally, or with some units off (their `119`
   may not go to 150).
 - Units that call for heat keep `119` at 150 for a while after the rule ends, so `119` above
