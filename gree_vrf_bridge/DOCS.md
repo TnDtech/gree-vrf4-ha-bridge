@@ -29,6 +29,12 @@ To calibrate it with a power meter, compare two moments a few minutes apart when
 changed a lot and nothing else in the building did. `watts_per_output` is the change in
 metered watts divided by the change in "Compressor output". Average several such pairs.
 
+## Estimated pressures
+
+"Estimated high pressure" and "Estimated low pressure" are calculated from the condensing and
+evaporating temperatures, in bar as a gauge would show them. They are only valid for R410A,
+so check the nameplate of the outdoor unit. Do not use them for service work.
+
 ## Good to know
 
 - Changing `season` switches no unit. Turn the units off first, then change it and restart

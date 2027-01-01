@@ -156,10 +156,18 @@ def test_outdoor_unit(setup, r462, r483, r468, compressors, output):
     assert json.loads(sent["gree_vrf/outdoor/state"]) == {
         "power": output * 50, "compressors": compressors, "speed": r468, "output": output,
         "fan": 60, "valve": 127, "condensing": 44.0, "evaporating": -12.0, "outside": 9.0,
+        "high_pressure": 25.8, "low_pressure": 4.3,
         "dc_voltage": 548.0, "defrost": "OFF"}
     config = json.loads(sent["homeassistant/sensor/gree_vrf/outdoor_power/config"])
     assert config["value_template"] == "{{ value_json.power }}"
     assert server.writes == 0
+
+
+@pytest.mark.parametrize("temperature,pressure", [
+    (-40, 0.7), (-15, 3.8), (28, 16.9), (48, 28.3), (-41, None), (66, None)])
+def test_r410a_pressure(temperature, pressure):       # expected values from CoolProp
+    result = module.r410a_pressure(temperature)
+    assert result == (pressure and pytest.approx(pressure, abs=0.11))
 
 
 def test_no_defrost_in_cool(setup):

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.2
+
+- Estimated high and low pressure of the outdoor unit, in bar as a gauge would show it. They are
+  calculated from the condensing and evaporating temperatures for R410A, not measured.
+
 ## 1.5.1
 
 - "Compressors running" can now show 3. Whether the outdoor unit has a third compressor is not

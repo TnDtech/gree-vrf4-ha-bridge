@@ -1,5 +1,5 @@
 name: Gree VRF Bridge
-version: "1.5.1"
+version: "1.5.2"
 slug: gree_vrf_bridge
 description: Gree ME30-00/E2 indoor units as MQTT thermostats
 arch:

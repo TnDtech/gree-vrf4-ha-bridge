@@ -15,6 +15,7 @@ read is retried, and every write starts from fresh values and is read back.
 """
 import json
 import logging
+import math
 import os
 import signal
 import socket
@@ -57,6 +58,8 @@ OUTDOOR_SENSORS = {
     "valve": ("Expansion valve", None, None, True),
     "condensing": ("Condensing temperature", "°C", "temperature", True),
     "evaporating": ("Evaporating temperature", "°C", "temperature", True),
+    "high_pressure": ("Estimated high pressure", "bar", "pressure", True),
+    "low_pressure": ("Estimated low pressure", "bar", "pressure", True),
     "outside": ("Outdoor temperature", "°C", "temperature", True),
     "dc_voltage": ("Inverter DC voltage", "V", "voltage", True),
 }
@@ -71,6 +74,16 @@ WRITE_TRIES = 16  # about 37% of writes get through
 
 class LinkError(Exception):
     pass
+
+
+def r410a_pressure(temperature):
+    """Gauge pressure in bar at which R410A boils or condenses at this temperature in C.
+
+    Fitted to CoolProp's saturated liquid values, within 0.7% from -40 to 65 C.
+    """
+    if not -40 <= temperature <= 65:
+        return None
+    return round(math.exp(10.567 - 2249.5 / (temperature + 265)) - 1.013, 1)
 
 
 class Modbus:
@@ -356,6 +369,7 @@ class Bridge:
         running = regs[468] > 0
         fixed = round((regs[462] - OUTPUT_PER_HZ * regs[483]) / FIXED_COMPRESSOR)
         fixed = min(max(fixed, 0), 2)
+        condensing, evaporating = signed[464] / 10, signed[465] / 10
         # 462 and 483 already show the next target shortly before the compressor starts.
         output = regs[462] if running else 0
         watts = self.options.get("watts_per_output") or WATTS_PER_OUTPUT
@@ -363,7 +377,9 @@ class Bridge:
                 "compressors": 1 + fixed if running else 0,
                 "speed": regs[468], "output": output,
                 "fan": regs[492], "valve": regs[484],
-                "condensing": signed[464] / 10, "evaporating": signed[465] / 10,
+                "condensing": condensing, "evaporating": evaporating,
+                "high_pressure": r410a_pressure(condensing),
+                "low_pressure": r410a_pressure(evaporating),
                 "outside": signed[463] / 10, "dc_voltage": regs[470] / 10,
                 "defrost": "ON" if self.defrost else "OFF"}
 
