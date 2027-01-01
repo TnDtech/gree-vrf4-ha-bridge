@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0
+
+- New device "Gree Outdoor Unit", read-only: compressors running, speed and output, fan,
+  expansion valve, condensing, evaporating and outdoor temperature, DC voltage, defrost.
+  The meanings were worked out from logs, not taken from Gree documentation.
+- Estimated power of the outdoor unit: a rough guess, not a measurement. Calibrate it with the
+  new setting `watts_per_output`.
+
 ## 1.4.0
 
 - Shows "defrosting" for units in heat while the outdoor unit defrosts ("MELT" on the wall

@@ -139,6 +139,27 @@ def test_defrost(setup, r484, r492, valve, expected):
     assert server.writes == 0
 
 
+@pytest.mark.parametrize("r462,r483,r468,compressors,output", [
+    (141, 79, 79, 1, 141), (156, 88, 88, 1, 156), (45, 30, 30, 1, 45),
+    (182, 40, 40, 2, 182), (157, 30, 30, 2, 157), (0, 0, 0, 0, 0),
+    (45, 30, 0, 0, 0),                           # about to start
+])
+def test_outdoor_unit(setup, r462, r483, r468, compressors, output):
+    server, bridge, sent = setup(watts_per_output=50)
+    for register, value in {462: r462, 463: 90, 464: 440, 465: 65416, 468: r468,
+                            470: 5480, 483: r483}.items():
+        server.regs[register] = value
+    bridge.announce()
+    bridge.poll()
+    assert json.loads(sent["gree_vrf/outdoor/state"]) == {
+        "power": output * 50, "compressors": compressors, "speed": r468, "output": output,
+        "fan": 60, "valve": 127, "condensing": 44.0, "evaporating": -12.0, "outside": 9.0,
+        "dc_voltage": 548.0, "defrost": "OFF"}
+    config = json.loads(sent["homeassistant/sensor/gree_vrf/outdoor_power/config"])
+    assert config["value_template"] == "{{ value_json.power }}"
+    assert server.writes == 0
+
+
 def test_no_defrost_in_cool(setup):
     server, bridge, sent = setup(season="cooling")
     server.regs[484] = 480
@@ -305,5 +326,6 @@ def test_change_log_covers_the_signals_of_every_unit(setup):
 def test_config_matches_the_options_the_bridge_reads():
     config = yaml.safe_load((ROOT / "gree_vrf_bridge/config.yaml").read_text())
     assert set(config["schema"]) == {"host", "port", "slave", "poll_interval",
-                                     "season", "mqtt_username", "mqtt_password"}
+                                     "season", "watts_per_output",
+                                     "mqtt_username", "mqtt_password"}
     assert "mqtt:need" in config["services"]

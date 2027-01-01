@@ -68,7 +68,31 @@ read 0 in `119`. A mode written over Modbus keeps the setpoint and
 fan setting that are sent with it. 12 units that were off still held
 mode 4 (heat) while unit 16 cooled, so a stored mode does not seem to block other units.
 
-210-399 read 0. 400-513 and 800-803 hold values that look like the outdoor unit's: unknown.
+210-399 read 0. 800-803 are unknown.
+
+## Outdoor unit
+
+Worked out from the two logs of 2027-01-01 (heat, 9 to 12 C outside). Read only. None of it
+was compared with the outdoor unit's own display.
+
+| Register | Meaning | Confidence |
+|---|---|---|
+| `441`, `463`, `113` | Outdoor temperature, C x 10 | Likely: 9 to 10 C matched the weather |
+| `462` | Target compressor output, 0 to 187, no known unit | Likely |
+| `464` | Condensing temperature, C x 10, signed | Likely |
+| `465` | Evaporating temperature, C x 10, signed | Likely |
+| `468` | Inverter compressor speed, 0 to 88, probably Hz; follows `483` | Likely |
+| `469` | 0 to 100, 0 when stopped, hardly changes with speed; maybe current x 10 | Guess |
+| `470` | Inverter DC voltage x 10, drops under load | Likely |
+| `483` | Target inverter speed | Likely |
+| `484` | Expansion valve, 0 to 480 | Likely |
+| `492`, `510` | Outdoor fan, 0 to 60 | Likely |
+
+Running normally, `462` was either 1.775 x `483` or that plus 112, within 1 or 2. This
+looks like a second, fixed-speed compressor. At 30 Hz the sums differ by up to 8.
+
+No register for electric power was found. The app's estimate is `462` x 45 W while `468` is
+above 0. The 45 is a guess (it puts the second compressor at about 5 kW), not a measurement.
 
 ## Defrost ("MELT")
 
@@ -98,8 +122,7 @@ already on when the second log began.
   may not go to 150).
 - Units that call for heat keep `119` at 150 for a while after the rule ends, so `119` above
   40 would show them as heating during a defrost.
-- Guesses: `484` outdoor expansion valve, `492`/`510` outdoor fan, `462` compressor speed,
-  coil `797` compressor running.
+- Guess: coil `797` compressor running. For the registers see "Outdoor unit" above.
 
 ## Coils (function 1)
 

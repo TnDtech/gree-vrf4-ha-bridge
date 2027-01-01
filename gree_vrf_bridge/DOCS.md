@@ -12,11 +12,22 @@ unless you enter one below.
 | `slave` | Modbus address set on the ME30's DIP1 switch |
 | `poll_interval` | Seconds between readings |
 | `season` | `heating` offers heat and fan only; `cooling` offers cool, dry and fan only |
+| `watts_per_output` | For the estimated power of the outdoor unit, see below |
 | `mqtt_username` | Optional. Used instead of the automatic login |
 | `mqtt_password` | Optional. Used only together with `mqtt_username` |
 
 The units appear under **Settings > Devices & services > MQTT**, named by unit number.
 Assign each one to an area there to match it to a room.
+
+## Estimated power
+
+The module reports no power value. The app multiplies "Compressor output" by
+`watts_per_output`. The default of 45 is a guess, so the result can be far off. It leaves
+out the fans, standby power and the effect of the outdoor temperature.
+
+To calibrate it with a power meter, compare two moments a few minutes apart when the output
+changed a lot and nothing else in the building did. `watts_per_output` is the change in
+metered watts divided by the change in "Compressor output". Average several such pairs.
 
 ## Good to know
 

@@ -7,7 +7,7 @@ Holding registers for indoor unit n = 1..16
   4, 5         kept as read
   81 + 2(n-1)  room temperature, degrees C x 10
   119 + 6(n-1) probably valve opening, 40 = closed or minimum (read only)
-  484, 492     outdoor unit, probably expansion valve and fan; used to detect defrost
+  462..492     outdoor unit, see outdoor_state(); meanings worked out from logs
 Coils, read only: 40 for each unit from 150 + 40(n-1); offset 9 = E7 mode conflict
 
 The module loses many requests and accepts only writes of all five registers, so every
@@ -42,6 +42,23 @@ FAN_NAMES = {value: name for name, value in FANS.items()}
 VALVE_CLOSED = 40
 # Seen in two defrosts, see docs/protocol.md. Normal heating: 484 up to 250, 492 above 0.
 DEFROST_484, DEFROST_VALVE = 300, 150
+OUTDOOR_START, OUTDOOR_COUNT = 462, 31
+# Register 462 is 1.775 x 483 with one compressor, and about 112 more with the second.
+OUTPUT_PER_HZ, SECOND_COMPRESSOR = 1.775, 112
+WATTS_PER_OUTPUT = 45  # a rough guess, to be calibrated with a power meter
+# key: (name, unit, device class, diagnostic)
+OUTDOOR_SENSORS = {
+    "power": ("Estimated power", "W", "power", False),
+    "compressors": ("Compressors running", None, None, True),
+    "speed": ("Inverter compressor speed", "Hz", "frequency", True),
+    "output": ("Compressor output", None, None, True),
+    "fan": ("Fan speed", None, None, True),
+    "valve": ("Expansion valve", None, None, True),
+    "condensing": ("Condensing temperature", "°C", "temperature", True),
+    "evaporating": ("Evaporating temperature", "°C", "temperature", True),
+    "outside": ("Outdoor temperature", "°C", "temperature", True),
+    "dc_voltage": ("Inverter DC voltage", "V", "voltage", True),
+}
 COILS = 40
 # Coil offset within a unit's 40 -> code on the wall controller. Add only codes seen on a
 # real unit: other coils are on in normal operation too.
@@ -153,7 +170,7 @@ class Bridge:
         self.modbus = Modbus(options["host"], options["port"], options["slave"])
         self.blocks, self.rooms, self.published = {}, {}, {}
         self.valves, self.signals = {}, {}
-        self.outdoor, self.defrost = None, False  # outdoor: registers 484 and 492
+        self.outdoor, self.defrost = None, False  # outdoor: {register: value}
         self.e7_seen, self.e7_handled = {}, set()
         self.pending, self.lock = {}, threading.Lock()
         self.wake, self.stop = threading.Event(), threading.Event()
@@ -239,7 +256,33 @@ class Bridge:
             }
             self.mqtt.publish(f"homeassistant/sensor/{BASE}/unit_{unit:02}_error/config",
                               json.dumps(error), 1, True)
+        self.announce_outdoor()
         self.mqtt.publish(STATUS, "online" if self.online else "offline", 1, True)
+
+    def announce_outdoor(self):
+        common = {
+            "device": {"identifiers": ["gree_vrf_outdoor"], "name": "Gree Outdoor Unit",
+                       "manufacturer": "Gree", "model": "GMV outdoor unit"},
+            "availability_topic": STATUS,
+            "state_topic": f"{BASE}/outdoor/state",
+        }
+        for key, (name, unit, device_class, diagnostic) in OUTDOOR_SENSORS.items():
+            config = {**common, "name": name, "unique_id": f"gree_vrf_outdoor_{key}",
+                      "state_class": "measurement",
+                      "value_template": f"{{{{ value_json.{key} }}}}"}
+            if unit:
+                config["unit_of_measurement"] = unit
+            if device_class:
+                config["device_class"] = device_class
+            if diagnostic:
+                config["entity_category"] = "diagnostic"
+            self.mqtt.publish(f"homeassistant/sensor/{BASE}/outdoor_{key}/config",
+                              json.dumps(config), 1, True)
+        config = {**common, "name": "Defrost", "unique_id": "gree_vrf_outdoor_defrost",
+                  "device_class": "running", "entity_category": "diagnostic",
+                  "value_template": "{{ value_json.defrost }}"}
+        self.mqtt.publish(f"homeassistant/binary_sensor/{BASE}/outdoor_defrost/config",
+                          json.dumps(config), 1, True)
 
     def on_message(self, _client, _userdata, message):
         text = message.payload.decode("utf-8", "replace").strip()
@@ -298,12 +341,37 @@ class Bridge:
         """True if the system seems to defrost. Only meaningful for units in heat."""
         if self.outdoor is None:
             return False
-        valve, fan = self.outdoor
+        valve, fan = self.outdoor[484], self.outdoor[492]
         heating = [self.valves[unit] for unit, block in self.blocks.items()
                    if block[1] & (ON | MODE_BITS) == ON | MODES["heat"]
                    and unit in self.valves]
         return bool(heating) and (valve >= DEFROST_484 or fan == 0 and
                                   all(v == DEFROST_VALVE for v in heating))
+
+    def outdoor_state(self):
+        regs = self.outdoor
+        signed = {n: value - 0x10000 if value & 0x8000 else value
+                  for n, value in regs.items()}
+        running = regs[468] > 0
+        second = regs[462] - OUTPUT_PER_HZ * regs[483] > SECOND_COMPRESSOR / 2
+        # 462 and 483 already show the next target shortly before the compressor starts.
+        output = regs[462] if running else 0
+        watts = self.options.get("watts_per_output") or WATTS_PER_OUTPUT
+        return {"power": round(output * watts, -1),
+                "compressors": 1 + second if running else 0,
+                "speed": regs[468], "output": output,
+                "fan": regs[492], "valve": regs[484],
+                "condensing": signed[464] / 10, "evaporating": signed[465] / 10,
+                "outside": signed[463] / 10, "dc_voltage": regs[470] / 10,
+                "defrost": "ON" if self.defrost else "OFF"}
+
+    def publish_outdoor(self):
+        if self.outdoor is None:
+            return
+        state = json.dumps(self.outdoor_state())
+        if self.published.get("outdoor") != state:
+            self.published["outdoor"] = state
+            self.mqtt.publish(f"{BASE}/outdoor/state", state, 1, True)
 
     @staticmethod
     def action(block, valve, defrost=False):
@@ -491,8 +559,8 @@ class Bridge:
                     self.valves.pop(first + i, None)  # unknown beats outdated
         self.run_commands()
         try:
-            values = self.read(484, 9)
-            self.outdoor = values[0], values[8]
+            values = self.read(OUTDOOR_START, OUTDOOR_COUNT)
+            self.outdoor = dict(enumerate(values, OUTDOOR_START))
         except LinkError as exc:
             log.debug("poll: %s", exc)
             self.outdoor = None
@@ -500,6 +568,7 @@ class Bridge:
         if defrost != self.defrost:
             self.defrost = defrost
             log.info("Defrost %s", "started" if defrost else "ended")
+        self.publish_outdoor()
         self.read_signals()
         self.correct_conflicts()
         for unit in UNITS:
