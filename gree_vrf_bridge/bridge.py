@@ -43,8 +43,9 @@ VALVE_CLOSED = 40
 # Seen in two defrosts, see docs/protocol.md. Normal heating: 484 up to 250, 492 above 0.
 DEFROST_484, DEFROST_VALVE = 300, 150
 OUTDOOR_START, OUTDOOR_COUNT = 462, 31
-# Register 462 is 1.775 x 483 with one compressor, and about 112 more with the second.
-OUTPUT_PER_HZ, SECOND_COMPRESSOR = 1.775, 112
+# Register 462 is 1.775 x 483 with the inverter compressor alone, and about 112 more with a
+# second, fixed-speed one. A third has not been seen; it is assumed to add another 112.
+OUTPUT_PER_HZ, FIXED_COMPRESSOR = 1.775, 112
 WATTS_PER_OUTPUT = 45  # a rough guess, to be calibrated with a power meter
 # key: (name, unit, device class, diagnostic)
 OUTDOOR_SENSORS = {
@@ -353,12 +354,13 @@ class Bridge:
         signed = {n: value - 0x10000 if value & 0x8000 else value
                   for n, value in regs.items()}
         running = regs[468] > 0
-        second = regs[462] - OUTPUT_PER_HZ * regs[483] > SECOND_COMPRESSOR / 2
+        fixed = round((regs[462] - OUTPUT_PER_HZ * regs[483]) / FIXED_COMPRESSOR)
+        fixed = min(max(fixed, 0), 2)
         # 462 and 483 already show the next target shortly before the compressor starts.
         output = regs[462] if running else 0
         watts = self.options.get("watts_per_output") or WATTS_PER_OUTPUT
         return {"power": round(output * watts, -1),
-                "compressors": 1 + second if running else 0,
+                "compressors": 1 + fixed if running else 0,
                 "speed": regs[468], "output": output,
                 "fan": regs[492], "valve": regs[484],
                 "condensing": signed[464] / 10, "evaporating": signed[465] / 10,

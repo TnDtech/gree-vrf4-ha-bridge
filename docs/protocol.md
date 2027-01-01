@@ -90,6 +90,8 @@ was compared with the outdoor unit's own display.
 
 Running normally, `462` was either 1.775 x `483` or that plus 112, within 1 or 2. This
 looks like a second, fixed-speed compressor. At 30 Hz the sums differ by up to 8.
+Guess: a third compressor would add another 112. None has been seen, and it is not known
+whether the unit has one. The app counts up to 3 on that assumption.
 
 No register for electric power was found. The app's estimate is `462` x 45 W while `468` is
 above 0. The 45 is a guess (it puts the second compressor at about 5 kW), not a measurement.

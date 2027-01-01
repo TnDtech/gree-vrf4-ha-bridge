@@ -142,6 +142,8 @@ def test_defrost(setup, r484, r492, valve, expected):
 @pytest.mark.parametrize("r462,r483,r468,compressors,output", [
     (141, 79, 79, 1, 141), (156, 88, 88, 1, 156), (45, 30, 30, 1, 45),
     (182, 40, 40, 2, 182), (157, 30, 30, 2, 157), (0, 0, 0, 0, 0),
+    (380, 88, 88, 3, 380), (277, 30, 30, 3, 277),  # assumed: a third has not been seen
+    (492, 88, 88, 3, 492), (20, 88, 88, 1, 20),  # never above 3 or below 1 while running
     (45, 30, 0, 0, 0),                           # about to start
 ])
 def test_outdoor_unit(setup, r462, r483, r468, compressors, output):

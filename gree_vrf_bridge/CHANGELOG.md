@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.1
+
+- "Compressors running" can now show 3. Whether the outdoor unit has a third compressor is not
+  known; the app assumes that it would add as much output as the second.
+
 ## 1.5.0
 
 - New device "Gree Outdoor Unit", read-only: compressors running, speed and output, fan,
